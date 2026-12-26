@@ -1,5 +1,6 @@
 """FastAPI service for Shining Save Studio's optional cloud production engine."""
 import hmac, json, os, sqlite3, threading
+from contextlib import contextmanager
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 from fastapi import FastAPI, HTTPException, Header
@@ -15,8 +16,16 @@ def db():
     conn=sqlite3.connect(DB_PATH,timeout=30)
     conn.execute("CREATE TABLE IF NOT EXISTS jobs (job_id TEXT PRIMARY KEY, payload TEXT NOT NULL)")
     return conn
+@contextmanager
+def connection():
+    conn=db()
+    try:
+        yield conn
+        conn.commit()
+    finally:
+        conn.close()
 def persist(job):
-    with db() as conn:
+    with connection() as conn:
         conn.execute("INSERT OR REPLACE INTO jobs(job_id,payload) VALUES (?,?)",(job["job_id"],json.dumps(job,ensure_ascii=False)))
 def load_jobs():
     with db() as conn: rows=conn.execute("SELECT payload FROM jobs").fetchall()
