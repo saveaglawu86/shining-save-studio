@@ -16,7 +16,7 @@ uvicorn app.main:app --host 0.0.0.0 --port 8000
 ```
 
 ## Deployment
-Deploy the repository's `server/Dockerfile` using the repository root as Docker context. It installs FFmpeg and stores MP4 output under `/data/output`. Attach persistent disk storage at `/data`. Set `ENGINE_API_TOKEN` to a long random secret and `ALLOWED_ORIGINS` to the exact published PWA origin. Set `OPENAI_API_KEY` only in the hosting provider's secret manager if paid LLM scriptwriting is desired. Without it, the template writer runs. API billing is separate from ChatGPT.
+Deploy the repository's `server/Dockerfile` using the repository root as Docker context. It installs FFmpeg and stores MP4 output under `/data/output`. The included free blueprint has ephemeral storage: files and SQLite job history can be lost on restart/redeploy. For durable video files, attach persistent disk storage at `/data`, which may require a paid hosting plan. Set `ENGINE_API_TOKEN` to a long random secret and `ALLOWED_ORIGINS` to the exact published PWA origin. Set `OPENAI_API_KEY` only in the hosting provider's secret manager if paid LLM scriptwriting is desired. Without it, the template writer runs. API billing is separate from ChatGPT.
 
 The provided `render.yaml` is a deployment blueprint, not a deployed service. Review the service plan and disk costs before creating it.
 
