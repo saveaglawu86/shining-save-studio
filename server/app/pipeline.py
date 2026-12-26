@@ -6,10 +6,13 @@ from .script import ScriptWriter
 from .visuals import make_card
 from .narration import NarrationEngine
 from .assembly import VideoAssembler
+from .cinematic import ComfyUIProvider
+
 class ProductionPipeline:
     def __init__(self, output_dir=None):
         self.output_dir=Path(output_dir or os.getenv("OUTPUT_DIR","/data/output"))
         self.output_dir.mkdir(parents=True,exist_ok=True)
+
     def run(self, topic, progress=None):
         if not topic or len(topic)>300: raise ValueError("Topic must be between 1 and 300 characters")
         job=uuid.uuid4().hex[:12]; folder=self.output_dir/job; folder.mkdir(parents=True)
@@ -19,25 +22,51 @@ class ProductionPipeline:
         research=self._research(topic)
         report("script","Drafting documentary script")
         script=self._script(topic,research)
-        scenes=[("Opening",script.hook,"Establish the subject and location")]
+        scenes=[("Opening",script.hook,"Cinematic establishing shot introducing the subject and location")]
         scenes += [(s["title"],s["narration"],s["visual_prompt"]) for s in script.sections]
-        scenes += [("Closing",script.cta,"A thoughtful closing image")]
-        images=[]; audios=[]; tts=NarrationEngine()
-        report("visuals","Creating title and scene cards")
-        for i,(title,narration,visual) in enumerate(scenes):
-            img=folder/f"scene_{i:02d}.png"; make_card(title,visual,img); images.append(str(img))
+        scenes += [("Closing",script.cta,"Cinematic closing shot with a memorable visual composition")]
         report("narration","Generating spoken narration")
+        audios=[]; tts=NarrationEngine()
         for i,(_,narration,_) in enumerate(scenes):
             audio=folder/f"voice_{i:02d}.mp3"; tts.synthesize(narration,audio); audios.append(str(audio))
-        report("assembly","Rendering MP4")
-        video=folder/"final.mp4"; VideoAssembler().assemble(images,audios,video)
-        result={"job_id":job,"topic":topic,"title":script.title,"script":{"hook":script.hook,"sections":script.sections,"cta":script.cta,"full_text":script.full_text,"method":script.method},
-                "research":research,"video":f"/api/download/{job}","size_bytes":video.stat().st_size}
+
+        provider=ComfyUIProvider()
+        visual_mode="cinematic-ai" if provider.configured else "graphic-fallback"
+        assets=[]
+        if provider.configured:
+            report("visuals","Generating AI cinematic scenes through ComfyUI")
+            for i,(title,narration,visual) in enumerate(scenes):
+                prompt=(
+                    "Create a photorealistic cinematic documentary shot. " + str(visual) +
+                    ". Subject: " + topic + ". Scene: " + title +
+                    ". Natural realistic lighting, documentary cinematography, coherent geography, "
+                    "detailed textures, intentional composition, subtle camera movement, 16:9."
+                )
+                assets.append(provider.generate_scene(prompt,folder,i))
+        else:
+            report("visuals","ComfyUI not configured; creating graphic fallback scenes")
+            for i,(title,narration,visual) in enumerate(scenes):
+                img=folder/f"scene_{i:02d}.png"
+                make_card(title,visual,img)
+                assets.append({"path":str(img),"kind":"image","provider":"graphic-fallback"})
+
+        report("assembly","Rendering MP4 with narration and generated scenes")
+        video=folder/"final.mp4"
+        VideoAssembler().assemble_scenes(assets,audios,video)
+        result={"job_id":job,"topic":topic,"title":script.title,
+                "script":{"hook":script.hook,"sections":script.sections,"cta":script.cta,
+                          "full_text":script.full_text,"method":script.method},
+                "research":research,"visual_mode":visual_mode,
+                "visual_provider":"ComfyUI" if provider.configured else "procedural graphic fallback",
+                "scene_count":len(assets),"video":f"/api/download/{job}",
+                "size_bytes":video.stat().st_size}
         (folder/"result.json").write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding="utf-8")
         return result
+
     def _research(self,topic):
         from dataclasses import asdict
         return asdict(ResearchEngine().run(topic))
+
     def _script(self,topic,research):
         from dataclasses import asdict
         return asdict(ScriptWriter().run(topic,research))
