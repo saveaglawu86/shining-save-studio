@@ -16,7 +16,7 @@ The backend can send scene prompts to ComfyUI, wait for each workflow, download 
 |---|---|
 | `COMFYUI_URL` | Base URL of the ComfyUI API server, e.g. `http://gpu-host:8188` |
 | `COMFYUI_WORKFLOW` | Absolute path to exported API workflow JSON |
-| `COMFYUI_PROMPT_NODE_IDS` | Optional comma-separated positive prompt node IDs |
+| `COMFYUI_PROMPT_NODE_IDS` | Required comma-separated positive prompt node IDs |
 | `COMFYUI_PROMPT_INPUT` | Prompt input name; defaults to `text` |
 | `COMFYUI_TIMEOUT` | Per-scene generation timeout in seconds; defaults to 900 |
 | `COMFYUI_POLL_INTERVAL` | Poll interval in seconds; defaults to 2 |
