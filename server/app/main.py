@@ -1,5 +1,5 @@
 """FastAPI service for Shining Save Studio's optional cloud production engine."""
-import hmac, json, os, sqlite3, threading
+import hmac, json, os, sqlite3, threading, uuid
 from contextlib import contextmanager
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
@@ -28,7 +28,7 @@ def persist(job):
     with connection() as conn:
         conn.execute("INSERT OR REPLACE INTO jobs(job_id,payload) VALUES (?,?)",(job["job_id"],json.dumps(job,ensure_ascii=False)))
 def load_jobs():
-    with db() as conn: rows=conn.execute("SELECT payload FROM jobs").fetchall()
+    with connection() as conn: rows=conn.execute("SELECT payload FROM jobs").fetchall()
     loaded={}
     for (raw,) in rows:
         try:
@@ -67,7 +67,7 @@ def health():
     return {"status":"ok","ffmpeg":VideoAssembler.has_ffmpeg(),"llm_configured":bool(os.getenv("OPENAI_API_KEY")),"auth_required":bool(os.getenv("ENGINE_API_TOKEN"))}
 @app.post("/api/produce")
 def produce(req:ProduceRequest,authorization:str|None=Header(default=None)):
-    authorize(authorization); job_id=__import__("uuid").uuid4().hex[:12]
+    authorize(authorization); job_id=uuid.uuid4().hex[:12]
     job={"job_id":job_id,"topic":req.topic,"status":"queued","message":"Queued","result":None}
     with lock: jobs[job_id]=job; persist(job)
     pool.submit(worker,job_id,req.topic)
