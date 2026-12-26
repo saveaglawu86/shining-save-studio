@@ -13,7 +13,7 @@ jobs:
         with:
           node-version: 22
       - name: Check JavaScript syntax
-        run: node --check app.js && node --check engine.js
+        run: node --check app.js && node --check engine.js && node --check cloud-engine.js
       - name: Check Python backend syntax and tests
         run: |
           python -m compileall -q server/app
