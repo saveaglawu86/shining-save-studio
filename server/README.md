@@ -22,7 +22,7 @@ The backend can send scene prompts to ComfyUI, wait for each workflow, download 
 | `COMFYUI_POLL_INTERVAL` | Poll interval in seconds; defaults to 2 |
 | `COMFYUI_API_KEY` | Optional bearer token if the ComfyUI gateway requires one |
 
-**Model choice:** Wan2.2 includes open video-generation workflows and an Apache-2.0 model license. Its 5B TI2V model targets 720p/24fps and is intended for capable GPUs such as an RTX 4090; larger A14B workflows have substantially higher memory requirements. HunyuanVideo is another open-weight option, but its published requirements are very high (45–60 GB GPU memory for listed settings). Check the exact model card, license and GPU requirements before deployment.
+**Recommended starting workflow:** [Wan2.2 TI2V 5B official ComfyUI template](https://raw.githubusercontent.com/Comfy-Org/workflow_templates/refs/heads/main/templates/video_wan2_2_5B_ti2v.json). In the standard template, the positive prompt node is ID `6` (verify this in your exported API workflow); set `COMFYUI_PROMPT_NODE_IDS=6`. ComfyUI's guide says the 5B workflow can fit on an 8 GB VRAM GPU with native offloading, although generation can be slow. The model targets 720p/24fps and uses the Apache-2.0 Wan2.2 model license. Larger A14B workflows require substantially more memory. HunyuanVideo is another open-weight option, but its published requirements are very high (45–60 GB GPU memory for listed settings). Check the exact model card, license and GPU requirements before deployment.
 
 - Wan2.2: https://github.com/Wan-Video/Wan2.2
 - ComfyUI: https://github.com/comfyanonymous/ComfyUI
