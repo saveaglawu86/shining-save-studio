@@ -34,7 +34,7 @@ class ComfyUIProvider:
 
     @property
     def configured(self):
-        return bool(self.base_url.strip("/") and self.workflow_path and Path(self.workflow_path).is_file())
+        return bool(self.base_url.strip("/") and self.workflow_path and self.prompt_node_ids and Path(self.workflow_path).is_file())
 
     @staticmethod
     def inject_prompt(workflow, prompt, node_ids=None, input_name="text"):
