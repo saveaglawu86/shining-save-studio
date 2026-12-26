@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: shining-save-production-engine
+    runtime: docker
+    dockerfilePath: ./server/Dockerfile
+    dockerContext: .
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: OUTPUT_DIR
+        value: /data/output
+      - key: ENGINE_API_TOKEN
+        generateValue: true
+      - key: ALLOWED_ORIGINS
+        value: https://saveaglawu86.github.io
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: LLM_ENDPOINT
+        value: https://api.openai.com/v1/chat/completions
+      - key: LLM_MODEL
+        value: gpt-4o-mini

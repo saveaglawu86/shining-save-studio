@@ -6,7 +6,7 @@ const js = readFileSync('app.js', 'utf8');
 const css = readFileSync('styles.css', 'utf8');
 const manifest = JSON.parse(readFileSync('manifest.webmanifest', 'utf8'));
 
-for (const id of ['projects', 'projectDialog', 'studio', 'sceneList', 'captionLines', 'downloadSrt', 'exportJson', 'importFile', 'engineResearchRun', 'engineScriptRun', 'engineVisualRun', 'engineSpeak', 'engineRecord', 'engineRenderVideo', 'engineVideoDownload', 'sourceClaim', 'sourceName', 'sourceUrl', 'sourceStatus', 'addSource', 'sourceList']) {
+for (const id of ['projects', 'projectDialog', 'studio', 'sceneList', 'captionLines', 'downloadSrt', 'exportJson', 'importFile', 'engineResearchRun', 'engineScriptRun', 'engineVisualRun', 'engineSpeak', 'engineRecord', 'engineRenderVideo', 'engineVideoDownload', 'cloudApiUrl', 'cloudApiToken', 'cloudTopic', 'cloudHealth', 'cloudProduce', 'cloudDownload', 'sourceClaim', 'sourceName', 'sourceUrl', 'sourceStatus', 'addSource', 'sourceList']) {
   assert.match(html, new RegExp('id="' + id + '"'), 'Missing required interface element: ' + id);
 }
 for (const tab of ['develop', 'script', 'storyboard', 'production', 'captions', 'publish', 'export']) {

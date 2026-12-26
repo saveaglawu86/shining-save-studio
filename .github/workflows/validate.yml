@@ -12,7 +12,15 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
       - name: Check JavaScript syntax
-        run: node --check app.js && node --check engine.js
+        run: node --check app.js && node --check engine.js && node --check cloud-engine.js
+      - name: Check Python backend syntax and tests
+        run: |
+          python -m compileall -q server/app
+          pip install -r server/requirements.txt
+          cd server && python -m unittest discover -s tests -v
       - name: Run studio smoke checks
         run: node tests/smoke.mjs

@@ -1,0 +1,15 @@
+/* Cloud Production Engine connector. API credentials stay in this browser session and server environment. */
+(()=>{'use strict';
+const $=id=>document.getElementById(id);if(!$('cloudProduce'))return;
+const base=$('cloudApiUrl'),token=$('cloudApiToken'),topic=$('cloudTopic'),status=$('cloudStatus'),result=$('cloudResult'),download=$('cloudDownload');
+base.value=localStorage.getItem('sss-cloud-api-url')||'';
+token.value=sessionStorage.getItem('sss-cloud-api-token')||'';
+let readyJob=null;
+function say(t){status.textContent=t}
+function config(){const url=base.value.trim().replace(/\/$/,'');if(!/^https:\/\//i.test(url)&&!/^http:\/\/localhost(:\d+)?$/i.test(url))throw Error('Enter an HTTPS API URL (HTTP is allowed only for localhost).');localStorage.setItem('sss-cloud-api-url',url);sessionStorage.setItem('sss-cloud-api-token',token.value.trim());return {url,headers:{'Content-Type':'application/json',...(token.value.trim()?{Authorization:'Bearer '+token.value.trim()}:{})}}}
+async function api(path,options={}){const c=config();const r=await fetch(c.url+path,{...options,headers:{...c.headers,...(options.headers||{})}});let data;try{data=await r.json()}catch{data={detail:await r.text()}}if(!r.ok)throw Error(data.detail||('API request failed ('+r.status+')'));return data}
+$('cloudHealth').onclick=async()=>{try{say('Checking production server…');const d=await api('/api/health');say('Connected. FFmpeg: '+(d.ffmpeg?'available':'MISSING')+'. AI API key: '+(d.llm_configured?'configured':'not configured; template scripts will be used')+'. Token protection: '+(d.auth_required?'enabled':'disabled')+'.');}catch(e){say('Connection failed: '+e.message)}};
+$('cloudProduce').onclick=async()=>{try{const t=topic.value.trim();if(t.length<2)throw Error('Enter a documentary topic.');download.disabled=true;result.hidden=true;say('Submitting production job…');const d=await api('/api/produce',{method:'POST',body:JSON.stringify({topic:t})});readyJob=d.job_id;say('Job '+readyJob+' queued. Checking progress…');poll(readyJob)}catch(e){say('Could not start production: '+e.message)}};
+async function poll(id){try{const d=await api('/api/jobs/'+encodeURIComponent(id));say('Job '+id+' — '+d.status+': '+(d.message||''));if(d.status==='completed'){result.hidden=false;result.textContent='Video created: '+(d.result?.title||d.result?.topic||topic.value)+'\nScript method: '+(d.result?.script?.method||'unknown')+'\nFile size: '+(d.result?.size_bytes||0)+' bytes';download.disabled=false;return}if(d.status==='failed')return;setTimeout(()=>poll(id),3000)}catch(e){say('Could not check job: '+e.message)}}
+download.onclick=async()=>{if(!readyJob)return;try{say('Preparing MP4 download…');const c=config();const r=await fetch(c.url+'/api/download/'+encodeURIComponent(readyJob),{headers:c.headers});if(!r.ok)throw Error('Download failed ('+r.status+').');const blob=await r.blob(),u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download='shining-save-'+readyJob+'.mp4';a.click();setTimeout(()=>URL.revokeObjectURL(u),60000);say('MP4 download started.')}catch(e){say('Download error: '+e.message)}};
+})();
