@@ -39,14 +39,17 @@ class EngineTests(unittest.TestCase):
             "2": {"class_type": "CLIPTextEncode", "inputs": {"text": "old negative"}},
             "3": {"class_type": "KSampler", "inputs": {"seed": 1}},
         }
-        result = ComfyUIProvider.inject_prompt(workflow, "new scene prompt")
+        result = ComfyUIProvider.inject_prompt(workflow, "new scene prompt", node_ids=["1"])
         self.assertEqual(result["1"]["inputs"]["text"], "new scene prompt")
-        self.assertEqual(result["2"]["inputs"]["text"], "new scene prompt")
+        self.assertEqual(result["2"]["inputs"]["text"], "old negative")
         self.assertEqual(workflow["1"]["inputs"]["text"], "old positive")
 
-    def test_comfyui_requires_a_matching_prompt_input(self):
+    def test_comfyui_requires_explicit_positive_prompt_node(self):
+        workflow = {"1": {"class_type": "CLIPTextEncode", "inputs": {"text": "old"}}}
         with self.assertRaises(CinematicProviderError):
-            ComfyUIProvider.inject_prompt({"1": {"class_type": "KSampler", "inputs": {}}}, "prompt")
+            ComfyUIProvider.inject_prompt(workflow, "prompt")
+        with self.assertRaises(CinematicProviderError):
+            ComfyUIProvider.inject_prompt({"1": {"class_type": "KSampler", "inputs": {}}}, "prompt", node_ids=["1"])
 
 if __name__ == "__main__":
     unittest.main()
