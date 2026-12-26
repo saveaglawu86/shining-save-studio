@@ -12,7 +12,7 @@ The AI Engine tab now includes a connector to the Python FastAPI service in `ser
 
 ### Deploy backend
 1. Deploy the repository using `server/Dockerfile` with repository root as the Docker build context, or use the `server/render.yaml` blueprint.
-2. Attach persistent storage at `/data`; FFmpeg is installed by the Dockerfile.
+2. The free blueprint uses ephemeral storage at `/data`; downloaded videos and the SQLite job history can disappear when the host restarts or redeploys. For dependable production, attach persistent storage at `/data` (which may require a paid plan). FFmpeg is installed by the Dockerfile.
 3. Set `ENGINE_API_TOKEN` to a strong secret and `ALLOWED_ORIGINS` to the exact GitHub Pages origin where the PWA is hosted.
 4. Optionally set `OPENAI_API_KEY`, `LLM_ENDPOINT` and `LLM_MODEL` in the hosting provider's secret manager. Without a key, template scriptwriting is used. OpenAI API billing is separate from ChatGPT.
 5. In the Studio's AI Engine tab, enter the deployed HTTPS API URL and token, check the connection, then submit a topic.
