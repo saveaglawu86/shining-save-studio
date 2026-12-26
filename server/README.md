@@ -1,8 +1,39 @@
 # Shining Save Studio — Production API
 
-This is an optional cloud backend for the existing GitHub Pages PWA. The browser app remains usable without it.
+Optional cloud backend for the Shining Save Studio PWA. It supports a real cinematic-generation path through a separately hosted **ComfyUI** server, while retaining a graphic fallback so the production pipeline can still be tested without a GPU model host.
 
-## Local run
+## Cinematic generation (open-source path)
+
+The backend can send scene prompts to ComfyUI, wait for each workflow, download the generated scene assets, add the documentary narration, and assemble the result into an MP4.
+
+1. Run ComfyUI on a GPU machine or GPU hosting service.
+2. Install/load an image- or video-generation workflow and its model weights in ComfyUI. The workflow must be exported in **API format**.
+3. Put the exported workflow JSON somewhere accessible to the backend, for example `/app/workflows/wan-video-api.json`.
+4. Configure the environment variables below. Set `COMFYUI_PROMPT_NODE_IDS` to the positive prompt text node ID(s) in the exported workflow. This is required so negative prompts and unrelated text inputs are never overwritten. Set `COMFYUI_PROMPT_INPUT` if the workflow uses a prompt input name other than `text`.
+5. The final ComfyUI output node must save an image or video. Video outputs are preferred when a workflow returns both.
+
+| Variable | Purpose |
+|---|---|
+| `COMFYUI_URL` | Base URL of the ComfyUI API server, e.g. `http://gpu-host:8188` |
+| `COMFYUI_WORKFLOW` | Absolute path to exported API workflow JSON |
+| `COMFYUI_PROMPT_NODE_IDS` | Required comma-separated positive prompt node IDs |
+| `COMFYUI_PROMPT_INPUT` | Prompt input name; defaults to `text` |
+| `COMFYUI_TIMEOUT` | Per-scene generation timeout in seconds; defaults to 900 |
+| `COMFYUI_POLL_INTERVAL` | Poll interval in seconds; defaults to 2 |
+| `COMFYUI_API_KEY` | Optional bearer token if the ComfyUI gateway requires one |
+
+**Model choice:** Wan2.2 includes open video-generation workflows and an Apache-2.0 model license. Its 5B TI2V model targets 720p/24fps and is intended for capable GPUs such as an RTX 4090; larger A14B workflows have substantially higher memory requirements. HunyuanVideo is another open-weight option, but its published requirements are very high (45–60 GB GPU memory for listed settings). Check the exact model card, license and GPU requirements before deployment.
+
+- Wan2.2: https://github.com/Wan-Video/Wan2.2
+- ComfyUI: https://github.com/comfyanonymous/ComfyUI
+- HunyuanVideo: https://github.com/Tencent-Hunyuan/HunyuanVideo
+
+The production API does **not** bundle multi-gigabyte model weights or install ComfyUI inside the lightweight web container. The model runs on the ComfyUI host; this backend orchestrates it. This keeps the app container small and lets you replace the model/workflow without rewriting the production pipeline. GPU hosting may cost money; open-source software does not make GPU compute free.
+
+If ComfyUI is not configured, the backend clearly reports `graphic-fallback` and uses its original title-card renderer. It must not label that output as cinematic AI footage.
+
+## Local backend run
+
 ```bash
 cd server
 python -m venv .venv
@@ -16,14 +47,16 @@ uvicorn app.main:app --host 0.0.0.0 --port 8000
 ```
 
 ## Deployment
-Deploy the repository's `server/Dockerfile` using the repository root as Docker context. It installs FFmpeg and stores MP4 output under `/data/output`. The included free blueprint has ephemeral storage: files and SQLite job history can be lost on restart/redeploy. For durable video files, attach persistent disk storage at `/data`, which may require a paid hosting plan. Set `ENGINE_API_TOKEN` to a long random secret and `ALLOWED_ORIGINS` to the exact published PWA origin. Set `OPENAI_API_KEY` only in the hosting provider's secret manager if paid LLM scriptwriting is desired. Without it, the template writer runs. API billing is separate from ChatGPT.
 
-The provided `render.yaml` is a deployment blueprint, not a deployed service. Review the service plan and disk costs before creating it.
+Deploy `server/Dockerfile` with the repository root as Docker context. It installs FFmpeg and stores MP4 output under `/data/output`. The included free blueprint has ephemeral storage: files and SQLite job history can be lost on restart/redeploy. For durable video files, attach persistent disk storage at `/data`, which may require a paid hosting plan. Set `ENGINE_API_TOKEN` to a long random secret and `ALLOWED_ORIGINS` to the exact published PWA origin. Keep any LLM or ComfyUI gateway credentials in the hosting provider's secret manager.
+
+The provided `render.yaml` is a deployment blueprint, not a deployed service. Review hosting and GPU costs before creating services.
 
 ## API
+
 - `GET /api/health`
 - `POST /api/produce` JSON: `{"topic":"..."}`
 - `GET /api/jobs/{job_id}`
 - `GET /api/download/{job_id}`
 
-Send `Authorization: Bearer YOUR_ENGINE_API_TOKEN` to protected endpoints when a token is configured. Jobs are currently held in process memory; restart clears job status. Completed MP4 files remain on the mounted disk. For multiple replicas or durable job history, add Redis/queue and database storage before scaling.
+Send `Authorization: Bearer YOUR_ENGINE_API_TOKEN` when a token is configured. Jobs are held in process memory and SQLite metadata; active jobs are marked interrupted on restart. For multiple replicas or durable queues, add shared job/database storage before scaling.

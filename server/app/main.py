@@ -9,6 +9,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from .pipeline import ProductionPipeline
 from .assembly import VideoAssembler
+from .cinematic import ComfyUIProvider
 
 OUTPUT=Path(os.getenv("OUTPUT_DIR","/data/output")); OUTPUT.mkdir(parents=True,exist_ok=True)
 DB_PATH=Path(os.getenv("JOBS_DB_PATH",str(OUTPUT.parent/"jobs.sqlite3"))); DB_PATH.parent.mkdir(parents=True,exist_ok=True)
@@ -40,7 +41,7 @@ def load_jobs():
         except (ValueError,KeyError,TypeError): continue
     return loaded
 
-app=FastAPI(title="Shining Save Studio Production API",version="1.1.0")
+app=FastAPI(title="Shining Save Studio Production API",version="1.2.0")
 origins=[x.strip() for x in os.getenv("ALLOWED_ORIGINS","").split(",") if x.strip()]
 app.add_middleware(CORSMiddleware,allow_origins=origins or ["http://localhost:8000"],allow_methods=["GET","POST"],allow_headers=["Authorization","Content-Type"])
 jobs=load_jobs(); lock=threading.Lock(); pool=ThreadPoolExecutor(max_workers=max(1,int(os.getenv("WORKERS","1"))))
@@ -64,7 +65,11 @@ def worker(job_id,topic):
             jobs[job_id].update(status="failed",message=str(exc),error=str(exc)); persist(jobs[job_id])
 @app.get("/api/health")
 def health():
-    return {"status":"ok","ffmpeg":VideoAssembler.has_ffmpeg(),"llm_configured":bool(os.getenv("OPENAI_API_KEY")),"auth_required":bool(os.getenv("ENGINE_API_TOKEN"))}
+    return {"status":"ok","ffmpeg":VideoAssembler.has_ffmpeg(),
+            "cinematic_configured":ComfyUIProvider().configured,
+            "cinematic_provider":"ComfyUI" if ComfyUIProvider().configured else "graphic-fallback",
+            "llm_configured":bool(os.getenv("OPENAI_API_KEY")),
+            "auth_required":bool(os.getenv("ENGINE_API_TOKEN"))}
 @app.post("/api/produce")
 def produce(req:ProduceRequest,authorization:str|None=Header(default=None)):
     authorize(authorization); job_id=uuid.uuid4().hex[:12]
