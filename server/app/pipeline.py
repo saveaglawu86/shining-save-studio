@@ -31,7 +31,6 @@ class ProductionPipeline:
             audio=folder/f"voice_{i:02d}.mp3"; tts.synthesize(narration,audio); audios.append(str(audio))
 
         provider=ComfyUIProvider()
-        visual_mode="cinematic-ai" if provider.configured else "graphic-fallback"
         assets=[]
         if provider.configured:
             report("visuals","Generating AI cinematic scenes through ComfyUI")
@@ -49,6 +48,12 @@ class ProductionPipeline:
                 img=folder/f"scene_{i:02d}.png"
                 make_card(title,visual,img)
                 assets.append({"path":str(img),"kind":"image","provider":"graphic-fallback"})
+
+        if provider.configured:
+            visual_mode = ("cinematic-ai-video" if assets and all(x["kind"] == "video" for x in assets)
+                           else "cinematic-ai-images-with-camera-motion")
+        else:
+            visual_mode = "graphic-fallback"
 
         report("assembly","Rendering MP4 with narration and generated scenes")
         video=folder/"final.mp4"
