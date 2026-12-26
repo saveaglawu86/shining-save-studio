@@ -4,12 +4,8 @@ services:
     runtime: docker
     dockerfilePath: ./server/Dockerfile
     dockerContext: .
-    plan: starter
+    plan: free
     healthCheckPath: /api/health
-    disk:
-      name: production-output
-      mountPath: /data
-      sizeGB: 5
     envVars:
       - key: OUTPUT_DIR
         value: /data/output
