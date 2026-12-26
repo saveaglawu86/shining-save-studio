@@ -41,13 +41,18 @@ class ComfyUIProvider:
         """Return a fresh workflow with prompt text inserted into configured nodes."""
         graph = json.loads(json.dumps(workflow))
         selected = set(node_ids or [])
+        if not selected:
+            raise CinematicProviderError(
+                "Set COMFYUI_PROMPT_NODE_IDS to the positive prompt node ID(s) from your API workflow. "
+                "This prevents overwriting negative prompts or unrelated text nodes."
+            )
         changed = 0
         for node_id, node in graph.items():
-            if selected and str(node_id) not in selected:
+            if str(node_id) not in selected:
                 continue
             inputs = node.get("inputs", {})
             if input_name in inputs and (
-                selected or node.get("class_type") in {"CLIPTextEncode", "CLIPTextEncodeSDXL", "TextEncodeQwenImageEdit"}
+                node.get("class_type") in {"CLIPTextEncode", "CLIPTextEncodeSDXL", "TextEncodeQwenImageEdit"}
             ):
                 inputs[input_name] = prompt
                 changed += 1
