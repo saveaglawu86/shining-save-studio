@@ -1,0 +1,9 @@
+fastapi==0.115.0
+uvicorn[standard]==0.30.6
+requests==2.32.3
+beautifulsoup4==4.12.3
+numpy==1.26.4
+pillow==10.4.0
+edge-tts==6.1.12
+gTTS==2.5.3
+python-multipart==0.0.12
