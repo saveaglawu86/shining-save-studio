@@ -29,7 +29,7 @@ class ResearchEngine:
                 if extract:
                     snippets.append(extract)
                     sources.append({"title": d.get("title", topic), "url": d.get("content_urls", {}).get("desktop", {}).get("page", wiki_url), "snippet": extract[:500]})
-        except requests.RequestException:
+        except Exception:
             pass
         try:
             r = requests.get("https://html.duckduckgo.com/html/", params={"q": topic}, headers=self.headers, timeout=self.timeout)
@@ -41,7 +41,7 @@ class ResearchEngine:
                     snippet = sn.get_text(" ", strip=True) if sn else ""
                     sources.append({"title": a.get_text(" ", strip=True), "url": a.get("href", ""), "snippet": snippet})
                     if snippet: snippets.append(snippet)
-        except requests.RequestException:
+        except Exception:
             pass
         text = " ".join(snippets)
         sentences = re.split(r"(?<=[.!?])\s+", text)
