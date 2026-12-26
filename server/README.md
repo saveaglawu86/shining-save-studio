@@ -9,7 +9,7 @@ The backend can send scene prompts to ComfyUI, wait for each workflow, download 
 1. Run ComfyUI on a GPU machine or GPU hosting service.
 2. Install/load an image- or video-generation workflow and its model weights in ComfyUI. The workflow must be exported in **API format**.
 3. Put the exported workflow JSON somewhere accessible to the backend, for example `/app/workflows/wan-video-api.json`.
-4. Configure the environment variables below. The workflow's positive prompt text node IDs may be specified explicitly. If omitted, the adapter updates text inputs on common positive/negative text-encoder node types; for complex workflows, explicitly select only the positive prompt node(s).
+4. Configure the environment variables below. Set `COMFYUI_PROMPT_NODE_IDS` to the positive prompt text node ID(s) in the exported workflow. This is required so negative prompts and unrelated text inputs are never overwritten. Set `COMFYUI_PROMPT_INPUT` if the workflow uses a prompt input name other than `text`.
 5. The final ComfyUI output node must save an image or video. Video outputs are preferred when a workflow returns both.
 
 | Variable | Purpose |
