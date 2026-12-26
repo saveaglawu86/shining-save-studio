@@ -14,5 +14,10 @@ jobs:
           node-version: 22
       - name: Check JavaScript syntax
         run: node --check app.js && node --check engine.js
+      - name: Check Python backend syntax and tests
+        run: |
+          python -m compileall -q server/app
+          pip install -r server/requirements.txt
+          cd server && python -m unittest discover -s tests -v
       - name: Run studio smoke checks
         run: node tests/smoke.mjs
