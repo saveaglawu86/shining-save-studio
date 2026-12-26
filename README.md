@@ -7,6 +7,7 @@ Mobile-first installable documentary production workspace.
 - Story development notes: central question, research notes, audience and impact.
 - Evidence register for claims, source names, source links and verification status.
 - Script editor with word count and documentary outline starter.
+- Original browser-native production engine: source-text analysis, structured documentary drafting, SVG title artwork, device speech playback, microphone recording and storyboard-to-WebM rendering.
 - Storyboard scene cards with visual direction and voice-over/audio notes.
 - Production checklist and notes.
 - JSON project backup/import and text script/storyboard export.
