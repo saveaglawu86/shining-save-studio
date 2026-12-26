@@ -32,7 +32,7 @@ class VideoAssembler:
                          "-pix_fmt","yuv420p","-movflags","+faststart",str(clip)]
                 else:
                     cmd=["ffmpeg","-hide_banner","-loglevel","error","-y","-loop","1","-framerate","30","-i",str(visual),"-i",str(aud),
-                         "-vf","scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,fps=30",
+                         "-vf","scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,zoompan=z='min(zoom+0.00035,1.06)':d=1:s=1920x1080:fps=30",
                          "-c:v","libx264","-preset","veryfast","-crf","23","-c:a","aac","-b:a","160k",
                          "-shortest","-pix_fmt","yuv420p","-movflags","+faststart",str(clip)]
                 subprocess.run(cmd,check=True,capture_output=True)
