@@ -13,6 +13,6 @@ jobs:
         with:
           node-version: 22
       - name: Check JavaScript syntax
-        run: node --check app.js
+        run: node --check app.js && node --check engine.js
       - name: Run studio smoke checks
         run: node tests/smoke.mjs
