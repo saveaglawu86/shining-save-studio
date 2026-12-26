@@ -24,7 +24,7 @@ class ScriptWriter:
                           "\nResearch leads: " + json.dumps(research, ensure_ascii=False)[:7000])
                 response = requests.post(endpoint, headers={"Authorization": f"Bearer {key}"},
                     json={"model": model, "messages":[{"role":"user","content":prompt}],
-                          "temperature":0.4, "response_format":{"type":"json_object"}}, timeout=90)
+                          "temperature":0.4}, timeout=90)
                 response.raise_for_status()
                 content = response.json()["choices"][0]["message"]["content"]
                 data = json.loads(content)
