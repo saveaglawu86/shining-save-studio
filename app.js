@@ -7,7 +7,7 @@ function openDialog(){$('#titleInput').value='';$('#descInput').value='';$('#pro
 $('#newProject').onclick=openDialog;
 $('#projectForm').addEventListener('submit',e=>{if(e.submitter?.value==='cancel')return;e.preventDefault();const title=$('#titleInput').value.trim();if(!title)return;projects.unshift({id:crypto.randomUUID?.()||String(Date.now()),title,description:$('#descInput').value.trim(),channel:$('#channelInput').value.trim(),created:new Date().toISOString(),data:blank()});persist();$('#projectDialog').close()});
 function current(){return projects.find(p=>p.id===currentId)}
-function openProject(id){currentId=id;const p=current();if(!p.data)p.data=blank();$('#studioTitle').textContent=p.title;$('#studio').hidden=false;document.querySelector('main').hidden=true;document.querySelector('footer').hidden=true;loadFields();showTab('develop');window.scrollTo(0,0)}
+function openProject(id){currentId=id;const p=current();if(!p.data)p.data=blank();$('#studioTitle').textContent=p.title;$('#studio').hidden=false;document.querySelector('main').hidden=true;document.querySelector('footer').hidden=true;loadFields();showTab('develop');window.dispatchEvent(new CustomEvent('ssstudio:project',{detail:{project:p,save:()=>{localStorage.setItem(STORE,JSON.stringify(projects));render()}}}));window.scrollTo(0,0)}
 function closeStudio(){$('#studio').hidden=true;document.querySelector('main').hidden=false;document.querySelector('footer').hidden=false;currentId=null;render();window.scrollTo(0,0)}
 $('#backHome').onclick=closeStudio;
 $('#deleteProject').onclick=()=>{if(confirm('Delete this project from this device?')){projects=projects.filter(p=>p.id!==currentId);persist();closeStudio()}}
