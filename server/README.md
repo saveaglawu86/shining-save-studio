@@ -2,6 +2,15 @@
 
 Optional cloud backend for the Shining Save Studio PWA. It supports a real cinematic-generation path through a separately hosted **ComfyUI** server, while retaining a graphic fallback so the production pipeline can still be tested without a GPU model host.
 
+## Capability reporting
+
+- `GET /api/health` is a compact liveness/configuration check.
+- `GET /api/capabilities` returns a machine-readable inventory of available, configured and not-yet-implemented production capabilities.
+
+The capability report deliberately distinguishes **configuration** from **live verification**. For example, a ComfyUI URL, workflow file and prompt-node configuration can be present while the remote GPU service is unreachable. The API reports that as configured, not as a verified working video generator. Storage durability is also not inferred merely because an output directory exists.
+
+The report currently identifies the in-process job queue as non-durable and multi-replica unsafe; media intake, transcription, editable timeline, publishing and analytics are not implemented yet. This endpoint is intended to let the PWA and operators show the actual state instead of implying that planned features already work.
+
 ## Cinematic generation (open-source path)
 
 The backend can send scene prompts to ComfyUI, wait for each workflow, download the generated scene assets, add the documentary narration, and assemble the result into an MP4.
@@ -55,6 +64,7 @@ The provided `render.yaml` is a deployment blueprint, not a deployed service. Re
 ## API
 
 - `GET /api/health`
+- `GET /api/capabilities` — honest capability/configuration report.
 - `POST /api/produce` JSON: `{"topic":"..."}`
 - `GET /api/jobs/{job_id}`
 - `GET /api/download/{job_id}`
