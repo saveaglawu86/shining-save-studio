@@ -11,8 +11,12 @@ class CapabilityReportTests(unittest.TestCase):
         self.assertEqual(report["cinematic_generation"]["status"], "not_configured")
         self.assertIsNone(report["cinematic_generation"]["remote_provider_reachable"])
         self.assertEqual(report["rendering"]["status"], "unavailable")
-        self.assertEqual(report["job_queue"]["durable"], False)
-        self.assertEqual(report["media_intake"]["status"], "not_implemented")
+        self.assertEqual(report["job_queue"]["status"], "sqlite_leased_worker")
+        self.assertTrue(report["job_queue"]["durable"])
+        self.assertFalse(report["job_queue"]["multi_replica_safe"])
+        self.assertEqual(report["media_intake"]["status"], "available")
+        self.assertEqual(report["technical_media_probe"]["status"], "available")
+        self.assertEqual(report["transcription"]["status"], "not_implemented")
         self.assertEqual(report["publishing"]["status"], "not_implemented")
 
     def test_comfyui_configuration_is_not_reported_as_live_verification(self):
