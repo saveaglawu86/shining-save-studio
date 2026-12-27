@@ -13,6 +13,8 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
+from .media_probe import probe_media
+
 
 ALLOWED_TYPES = {
     ".jpg": ("image", "image/jpeg"), ".jpeg": ("image", "image/jpeg"),
@@ -88,6 +90,7 @@ class AssetStore:
                 "size_bytes": size,
                 "sha256": digest.hexdigest(),
                 "extension": suffix,
+                "media_probe": probe_media(final_path, kind),
             }
             with self.coordinator._db() as conn:
                 conn.execute("""
