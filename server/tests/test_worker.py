@@ -60,5 +60,31 @@ class WorkerLeaseTests(unittest.TestCase):
         restarted.stop()
 
 
+    def test_successful_execution_releases_lease(self):
+        def handler(job_id, topic):
+            self.coordinator.update_job(
+                job_id, status="completed", stage="completed",
+                progress=100, message=f"Finished: {topic}",
+            )
+        worker = DurableWorker(self.coordinator, handler, lease_seconds=30)
+        claimed = worker._claim()
+        worker._execute(claimed)
+        self.assertEqual(self.coordinator.get_job(self.job["id"])["status"], "completed")
+        with self.coordinator._db() as conn:
+            lease = conn.execute(
+                "SELECT 1 FROM worker_leases WHERE job_id=?", (self.job["id"],)
+            ).fetchone()
+        self.assertIsNone(lease)
+
+    def test_unhandled_worker_error_marks_job_failed(self):
+        def handler(job_id, topic):
+            raise RuntimeError("unexpected worker failure")
+        worker = DurableWorker(self.coordinator, handler, lease_seconds=30)
+        claimed = worker._claim()
+        worker._execute(claimed)
+        saved = self.coordinator.get_job(self.job["id"])
+        self.assertEqual(saved["status"], "failed")
+        self.assertIn("unexpected worker failure", saved["error"])
+
 if __name__ == "__main__":
     unittest.main()
