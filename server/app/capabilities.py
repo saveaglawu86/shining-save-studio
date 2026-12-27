@@ -53,8 +53,11 @@ def capability_report(output_dir=None, env=None):
             "note": "A persistent mounted volume is required for durable hosted media.",
         },
         "job_queue": {
-            "status": "in_process_thread_pool",
-            "durable": False,
+            "status": "sqlite_leased_worker",
+            "durable": True,
+            "durable_queue": True,
+            "worker_leases": True,
+            "restart_recovery": True,
             "multi_replica_safe": False,
         },
         "media_intake": {"status": "available", "upload_api": True, "project_scoped": True},
