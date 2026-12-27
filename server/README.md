@@ -87,4 +87,6 @@ Uploaded media is stored beneath `ASSET_DIR` (default: `/data/assets`) using gen
 
 **Important deployment boundary:** this is a durable single-host queue, not a distributed queue. SQLite and local output storage are not multi-replica safe. A production multi-host deployment still needs shared PostgreSQL, a distributed queue/worker system, object storage and deployment-level concurrency controls. Local output files also need persistent disk if generated videos must survive host replacement.
 
+The production pipeline now creates a structured shot plan from the generated script (opening, body and closing shots, framing, camera movement and estimated duration) and writes `director.json` plus an editable JSON `timeline.json` edit decision list alongside the render. This is deterministic script-to-shot planning; a visual timeline editor and semantic analysis of uploaded footage are not yet implemented.
+
 The legacy `POST /api/produce` endpoint remains available and now creates a project and coordinated job behind the scenes.
