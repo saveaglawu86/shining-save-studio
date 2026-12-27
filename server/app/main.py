@@ -1,8 +1,7 @@
-"""FastAPI service for Shining Save Studio's optional cloud production engine."""
-import hmac, json, os, sqlite3, threading, uuid
-from contextlib import contextmanager
-from pathlib import Path
+"""FastAPI API for Shining Save Studio's production coordinator."""
+import hmac, os, threading
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from fastapi import FastAPI, HTTPException, Header
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
@@ -11,85 +10,140 @@ from .pipeline import ProductionPipeline
 from .assembly import VideoAssembler
 from .cinematic import ComfyUIProvider
 from .capabilities import capability_report
+from .coordinator import ProductionCoordinator, CoordinatorError
 
 OUTPUT=Path(os.getenv("OUTPUT_DIR","/data/output")); OUTPUT.mkdir(parents=True,exist_ok=True)
-DB_PATH=Path(os.getenv("JOBS_DB_PATH",str(OUTPUT.parent/"jobs.sqlite3"))); DB_PATH.parent.mkdir(parents=True,exist_ok=True)
-def db():
-    conn=sqlite3.connect(DB_PATH,timeout=30)
-    conn.execute("CREATE TABLE IF NOT EXISTS jobs (job_id TEXT PRIMARY KEY, payload TEXT NOT NULL)")
-    return conn
-@contextmanager
-def connection():
-    conn=db()
-    try:
-        yield conn
-        conn.commit()
-    finally:
-        conn.close()
-def persist(job):
-    with connection() as conn:
-        conn.execute("INSERT OR REPLACE INTO jobs(job_id,payload) VALUES (?,?)",(job["job_id"],json.dumps(job,ensure_ascii=False)))
-def load_jobs():
-    with connection() as conn: rows=conn.execute("SELECT payload FROM jobs").fetchall()
-    loaded={}
-    for (raw,) in rows:
-        try:
-            item=json.loads(raw)
-            if item.get("status") not in ("completed","failed"):
-                item.update(status="failed",message="The server restarted while this job was running.",error="Interrupted by server restart")
-                persist(item)
-            loaded[item["job_id"]]=item
-        except (ValueError,KeyError,TypeError): continue
-    return loaded
-
-app=FastAPI(title="Shining Save Studio Production API",version="1.3.0")
+DB_PATH=Path(os.getenv("COORDINATOR_DB_PATH",str(OUTPUT.parent/"studio.sqlite3")))
+coordinator=ProductionCoordinator(DB_PATH)
+pool=ThreadPoolExecutor(max_workers=max(1,int(os.getenv("WORKERS","1"))))
+app=FastAPI(title="Shining Save Studio Production API",version="1.4.0")
 origins=[x.strip() for x in os.getenv("ALLOWED_ORIGINS","").split(",") if x.strip()]
 app.add_middleware(CORSMiddleware,allow_origins=origins or ["http://localhost:8000"],allow_methods=["GET","POST"],allow_headers=["Authorization","Content-Type"])
-jobs=load_jobs(); lock=threading.Lock(); pool=ThreadPoolExecutor(max_workers=max(1,int(os.getenv("WORKERS","1"))))
+
 class ProduceRequest(BaseModel):
     topic: str=Field(min_length=2,max_length=300)
+class ProjectRequest(BaseModel):
+    title: str=Field(min_length=1,max_length=200)
+    mode: str="faceless"
+    pillar: str="crossover"
+    brief: dict={}
+class JobRequest(BaseModel):
+    workflow: str="topic_to_documentary"
+    inputs: dict={}
+    options: dict={}
+    idempotency_key: str|None=Field(default=None,max_length=120)
+
 def authorize(authorization):
     token=os.getenv("ENGINE_API_TOKEN","").strip()
-    if not token: return
-    supplied=(authorization or "").removeprefix("Bearer ").strip()
-    if not hmac.compare_digest(token,supplied): raise HTTPException(401,"Invalid or missing engine token")
-def worker(job_id,topic):
-    def progress(stage,message):
-        with lock:
-            jobs[job_id].update(status=stage,message=message); persist(jobs[job_id])
+    if token:
+        supplied=(authorization or "").removeprefix("Bearer ").strip()
+        if not hmac.compare_digest(token,supplied): raise HTTPException(401,"Invalid or missing engine token")
+
+def api_error(exc):
+    message=str(exc)
+    status=404 if message.endswith("not found") else 400
+    raise HTTPException(status,message)
+
+def run_topic_job(job_id,topic):
     try:
+        coordinator.update_job(job_id,status="running",stage="research",progress=3,message="Starting production")
+        def progress(stage,message):
+            stages={"research":12,"script":28,"narration":42,"visuals":62,"assembly":88}
+            coordinator.update_job(job_id,status="running",stage=stage,progress=stages.get(stage,50),message=message)
         result=ProductionPipeline(OUTPUT).run(topic,progress)
-        with lock:
-            jobs[job_id].update(status="completed",message="Video ready",result=result); persist(jobs[job_id])
+        coordinator.update_job(job_id,status="completed",stage="completed",progress=100,message="Video ready",data={"result":result})
     except Exception as exc:
-        with lock:
-            jobs[job_id].update(status="failed",message=str(exc),error=str(exc)); persist(jobs[job_id])
+        try: coordinator.update_job(job_id,status="failed",stage="failed",message="Production failed",error=str(exc))
+        except CoordinatorError: pass
+
 @app.get("/api/health")
 def health():
+    provider=ComfyUIProvider()
     return {"status":"ok","ffmpeg":VideoAssembler.has_ffmpeg(),
-            "cinematic_configured":ComfyUIProvider().configured,
-            "cinematic_provider":"ComfyUI" if ComfyUIProvider().configured else "graphic-fallback",
+            "cinematic_configured":provider.configured,
+            "cinematic_provider":"ComfyUI" if provider.configured else "graphic-fallback",
             "llm_configured":bool(os.getenv("OPENAI_API_KEY")),
             "auth_required":bool(os.getenv("ENGINE_API_TOKEN"))}
 @app.get("/api/capabilities")
 def capabilities():
-    """Return explicit configured, available and not-yet-built production capabilities."""
-    return capability_report(OUTPUT)
-@app.post("/api/produce")
-def produce(req:ProduceRequest,authorization:str|None=Header(default=None)):
-    authorize(authorization); job_id=uuid.uuid4().hex[:12]
-    job={"job_id":job_id,"topic":req.topic,"status":"queued","message":"Queued","result":None}
-    with lock: jobs[job_id]=job; persist(job)
-    pool.submit(worker,job_id,req.topic)
-    return {"job_id":job_id,"status":"queued"}
+    report=capability_report(OUTPUT)
+    report["job_queue"]={"status":"single_process_executor","durable_jobs":True,"durable_queue":False,
+                         "multi_replica_safe":False,"database":str(DB_PATH.name)}
+    report["project_coordinator"]={"status":"available","database":"SQLite","durable_metadata":True,
+                                   "supports_projects":True,"supports_job_events":True,
+                                   "supports_idempotency":True,"supports_retry":True}
+    return report
+
+@app.post("/api/projects",status_code=201)
+def create_project(req:ProjectRequest,authorization:str|None=Header(default=None)):
+    authorize(authorization)
+    try: return coordinator.create_project(req.title,req.mode,req.pillar,req.brief)
+    except CoordinatorError as exc: api_error(exc)
+@app.get("/api/projects")
+def list_projects(limit:int=50,authorization:str|None=Header(default=None)):
+    authorize(authorization); return {"projects":coordinator.list_projects(limit)}
+@app.get("/api/projects/{project_id}")
+def get_project(project_id:str,authorization:str|None=Header(default=None)):
+    authorize(authorization)
+    try: return coordinator.get_project(project_id)
+    except CoordinatorError as exc: api_error(exc)
+@app.post("/api/projects/{project_id}/jobs",status_code=202)
+def create_project_job(project_id:str,req:JobRequest,authorization:str|None=Header(default=None)):
+    authorize(authorization)
+    if req.workflow!="topic_to_documentary":
+        raise HTTPException(501,"This coordinator currently executes topic_to_documentary. Other workflow adapters are planned, not yet implemented.")
+    topic=str(req.inputs.get("topic","")).strip()
+    if len(topic)<2 or len(topic)>300: raise HTTPException(400,"inputs.topic must be 2–300 characters")
+    try: job,created=coordinator.create_job(project_id,req.workflow,req.inputs,req.options,req.idempotency_key)
+    except CoordinatorError as exc: api_error(exc)
+    if created: pool.submit(run_topic_job,job["id"],topic)
+    return {"job_id":job["id"],"project_id":project_id,"status":job["status"],"created":created,
+            "status_url":f"/api/jobs/{job['id']}"}
 @app.get("/api/jobs/{job_id}")
 def get_job(job_id:str,authorization:str|None=Header(default=None)):
     authorize(authorization)
-    with lock:
-        if job_id not in jobs: raise HTTPException(404,"Job not found")
-        return dict(jobs[job_id])
+    try:
+        job=coordinator.get_job(job_id)
+        result=next((e["data"].get("result") for e in reversed(job["events"]) if e["data"].get("result")),None)
+        job["result"]=result
+        return job
+    except CoordinatorError as exc: api_error(exc)
+@app.post("/api/jobs/{job_id}/retry")
+def retry_job(job_id:str,authorization:str|None=Header(default=None)):
+    authorize(authorization)
+    try:
+        job=coordinator.retry_job(job_id)
+        topic=job["inputs"].get("topic","")
+        if not topic: raise HTTPException(400,"This job has no retryable topic input")
+        pool.submit(run_topic_job,job_id,topic)
+        return {"job_id":job_id,"status":"queued","attempt":job["attempt"]}
+    except CoordinatorError as exc: api_error(exc)
+@app.post("/api/jobs/{job_id}/cancel")
+def cancel_job(job_id:str,authorization:str|None=Header(default=None)):
+    authorize(authorization)
+    try: return coordinator.cancel_job(job_id)
+    except CoordinatorError as exc: api_error(exc)
+
+# Backwards-compatible topic endpoint: creates a project and coordinated job.
+@app.post("/api/produce",status_code=202)
+def produce(req:ProduceRequest,authorization:str|None=Header(default=None)):
+    authorize(authorization)
+    try:
+        project=coordinator.create_project(req.topic[:200],"faceless","crossover",{"topic":req.topic})
+        job,created=coordinator.create_job(project["id"],"topic_to_documentary",{"topic":req.topic})
+        if created: pool.submit(run_topic_job,job["id"],req.topic)
+        return {"job_id":job["id"],"project_id":project["id"],"status":"queued"}
+    except CoordinatorError as exc: api_error(exc)
+
 @app.get("/api/download/{job_id}")
 def download(job_id:str,authorization:str|None=Header(default=None)):
-    authorize(authorization); path=OUTPUT/job_id/"final.mp4"
-    if not path.is_file(): raise HTTPException(404,"Video not ready or output storage was reset")
-    return FileResponse(path,media_type="video/mp4",filename=f"shining-save-{job_id}.mp4")
+    authorize(authorization)
+    try:
+        job=coordinator.get_job(job_id)
+        result=next((e["data"].get("result") for e in reversed(job["events"]) if e["data"].get("result")),None)
+        if not result: raise HTTPException(404,"Video not ready")
+        relative=result.get("video","").removeprefix("/api/download/")
+        path=OUTPUT/relative/"final.mp4"
+        if not path.is_file(): raise HTTPException(404,"Video output not found on configured storage")
+        return FileResponse(path,media_type="video/mp4",filename=f"shining-save-{job_id}.mp4")
+    except CoordinatorError as exc: api_error(exc)
