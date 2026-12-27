@@ -70,3 +70,21 @@ The provided `render.yaml` is a deployment blueprint, not a deployed service. Re
 - `GET /api/download/{job_id}`
 
 Send `Authorization: Bearer YOUR_ENGINE_API_TOKEN` when a token is configured. Jobs are held in process memory and SQLite metadata; active jobs are marked interrupted on restart. For multiple replicas or durable queues, add shared job/database storage before scaling.
+
+## Production coordinator (Phase 1 foundation)
+
+The API now has a SQLite-backed project/job coordinator for local and single-instance deployments.
+
+- `POST /api/projects` creates a project with a production mode (`faceless`, `presenter`, `hybrid`, `footage_edit`) and Content Pillar (`love_the_tropics`, `protect_the_tropics`, `crossover`).
+- `GET /api/projects` and `GET /api/projects/{project_id}` list and inspect projects.
+- `POST /api/projects/{project_id}/jobs` creates a production job. The first executable workflow is `topic_to_documentary`; other workflow names are intentionally rejected until their workers exist.
+- `GET /api/jobs/{job_id}` returns status, stage, progress and append-only event history.
+- `POST /api/jobs/{job_id}/retry` retries a failed or needs-input job and increments its attempt.
+- `POST /api/jobs/{job_id}/cancel` cancels a job that has not reached a terminal state.
+- Optional `idempotency_key` prevents a repeated client submission from creating a second job for the same project.
+
+The coordinator persists projects, job state, attempts and events in `COORDINATOR_DB_PATH` (default: `/data/studio.sqlite3`). SQLite WAL mode is enabled. Set this path on persistent storage if job history must survive host replacement.
+
+**Important deployment boundary:** job metadata is durable, but execution still uses a single-process in-memory thread pool. A process restart preserves job history but does not resume interrupted work; the job queue is not durable and this service is not safe to scale horizontally. PostgreSQL, a durable queue/worker lease, automatic recovery and object storage remain subsequent work. Do not claim production-grade resumability yet.
+
+The legacy `POST /api/produce` endpoint remains available and now creates a project and coordinated job behind the scenes.
