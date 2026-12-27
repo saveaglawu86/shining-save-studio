@@ -9,7 +9,7 @@ Optional cloud backend for the Shining Save Studio PWA. It supports a real cinem
 
 The capability report deliberately distinguishes **configuration** from **live verification**. For example, a ComfyUI URL, workflow file and prompt-node configuration can be present while the remote GPU service is unreachable. The API reports that as configured, not as a verified working video generator. Storage durability is also not inferred merely because an output directory exists.
 
-The report currently identifies the in-process job queue as non-durable and multi-replica unsafe; media intake, transcription, editable timeline, publishing and analytics are not implemented yet. This endpoint is intended to let the PWA and operators show the actual state instead of implying that planned features already work.
+The report identifies the SQLite leased worker as durable for a single host, but not safe for multiple replicas. Media intake, transcription, editable timeline, publishing and analytics are not implemented yet. This endpoint is intended to let the PWA and operators show the actual state instead of implying that planned features already work.
 
 ## Cinematic generation (open-source path)
 
@@ -83,8 +83,8 @@ The API now has a SQLite-backed project/job coordinator and leased worker for lo
 - `POST /api/jobs/{job_id}/cancel` cancels a job that has not reached a terminal state.
 - Optional `idempotency_key` prevents a repeated client submission from creating a second job for the same project.
 
-The coordinator persists projects, job state, attempts and events in `COORDINATOR_DB_PATH` (default: `/data/studio.sqlite3`). SQLite WAL mode is enabled. Set this path on persistent storage if job history must survive host replacement.
+The coordinator persists projects, job state, attempts, events and worker leases in `COORDINATOR_DB_PATH` (default: `/data/studio.sqlite3`). SQLite WAL mode is enabled. Set this path on persistent storage if job history must survive host replacement. The worker polls queued jobs, atomically claims them, renews a lease during execution, and recovers jobs whose worker lease expires or disappears after a restart.
 
-**Important deployment boundary:** job metadata is durable, but execution still uses a single-process in-memory thread pool. A process restart preserves job history but does not resume interrupted work; the job queue is not durable and this service is not safe to scale horizontally. PostgreSQL, a durable queue/worker lease, automatic recovery and object storage remain subsequent work. Do not claim production-grade resumability yet.
+**Important deployment boundary:** this is a durable single-host queue, not a distributed queue. SQLite and local output storage are not multi-replica safe. A production multi-host deployment still needs shared PostgreSQL, a distributed queue/worker system, object storage and deployment-level concurrency controls. Local output files also need persistent disk if generated videos must survive host replacement.
 
 The legacy `POST /api/produce` endpoint remains available and now creates a project and coordinated job behind the scenes.
