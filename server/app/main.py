@@ -26,11 +26,11 @@ class ProjectRequest(BaseModel):
     title: str=Field(min_length=1,max_length=200)
     mode: str="faceless"
     pillar: str="crossover"
-    brief: dict={}
+    brief: dict=Field(default_factory=dict)
 class JobRequest(BaseModel):
     workflow: str="topic_to_documentary"
-    inputs: dict={}
-    options: dict={}
+    inputs: dict=Field(default_factory=dict)
+    options: dict=Field(default_factory=dict)
     idempotency_key: str|None=Field(default=None,max_length=120)
 
 def authorize(authorization):
