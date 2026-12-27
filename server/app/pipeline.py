@@ -7,6 +7,7 @@ from .visuals import make_card
 from .narration import NarrationEngine
 from .assembly import VideoAssembler
 from .cinematic import ComfyUIProvider
+from .director import build_shot_plan
 
 class ProductionPipeline:
     def __init__(self, output_dir=None):
@@ -22,9 +23,13 @@ class ProductionPipeline:
         research=self._research(topic)
         report("script","Drafting documentary script")
         script=self._script(topic,research)
-        scenes=[("Opening",script.hook,"Cinematic establishing shot introducing the subject and location")]
-        scenes += [(s["title"],s["narration"],s["visual_prompt"]) for s in script.sections]
-        scenes += [("Closing",script.cta,"Cinematic closing shot with a memorable visual composition")]
+        director=build_shot_plan(topic,script)
+        shots=director["shots"]
+        scenes=[(shot["title"],shot["narration"],shot["generation_prompt"]) for shot in shots]
+        (folder/"director.json").write_text(json.dumps(director,ensure_ascii=False,indent=2),encoding="utf-8")
+        (folder/"timeline.json").write_text(
+            json.dumps(director["edit_decision_list"],ensure_ascii=False,indent=2),encoding="utf-8"
+        )
         report("narration","Generating spoken narration")
         audios=[]; tts=NarrationEngine()
         for i,(_,narration,_) in enumerate(scenes):
@@ -63,7 +68,7 @@ class ProductionPipeline:
                           "full_text":script.full_text,"method":script.method},
                 "research":research,"visual_mode":visual_mode,
                 "visual_provider":"ComfyUI" if provider.configured else "procedural graphic fallback",
-                "scene_count":len(assets),"video":f"/api/download/{job}",
+                "scene_count":len(assets),"director":director,"timeline":director["edit_decision_list"],"video":f"/api/download/{job}",
                 "size_bytes":video.stat().st_size}
         (folder/"result.json").write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding="utf-8")
         return result
