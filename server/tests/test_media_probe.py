@@ -1,5 +1,6 @@
 import json
 import tempfile
+import subprocess
 import unittest
 from pathlib import Path
 from unittest.mock import patch, Mock
@@ -38,7 +39,7 @@ class MediaProbeTests(unittest.TestCase):
         self.assertAlmostEqual(result["frame_rate"], 29.9701, places=3)
         self.assertEqual(result["audio_channels"], 2)
 
-    @patch("app.media_probe.subprocess.run", side_effect=TimeoutError("probe timeout"))
+    @patch("app.media_probe.subprocess.run", side_effect=subprocess.TimeoutExpired("ffprobe", 30))
     @patch("app.media_probe.shutil.which", return_value="/usr/bin/ffprobe")
     def test_probe_failure_does_not_raise(self, _which, run):
         result = probe_media(Path("clip.mp4"), "video")
