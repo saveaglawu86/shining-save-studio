@@ -69,11 +69,11 @@ The provided `render.yaml` is a deployment blueprint, not a deployed service. Re
 - `GET /api/jobs/{job_id}`
 - `GET /api/download/{job_id}`
 
-Send `Authorization: Bearer YOUR_ENGINE_API_TOKEN` when a token is configured. Jobs are held in process memory and SQLite metadata; active jobs are marked interrupted on restart. For multiple replicas or durable queues, add shared job/database storage before scaling.
+Send `Authorization: Bearer YOUR_ENGINE_API_TOKEN` when a token is configured. Jobs and worker leases are persisted in SQLite. The worker recovers interrupted jobs after a lease expires. This remains a single-host design; do not run multiple replicas against separate local disks or treat SQLite as a distributed queue.
 
 ## Production coordinator (Phase 1 foundation)
 
-The API now has a SQLite-backed project/job coordinator for local and single-instance deployments.
+The API now has a SQLite-backed project/job coordinator and leased worker for local and single-host deployments.
 
 - `POST /api/projects` creates a project with a production mode (`faceless`, `presenter`, `hybrid`, `footage_edit`) and Content Pillar (`love_the_tropics`, `protect_the_tropics`, `crossover`).
 - `GET /api/projects` and `GET /api/projects/{project_id}` list and inspect projects.
