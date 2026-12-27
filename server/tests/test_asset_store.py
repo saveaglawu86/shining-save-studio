@@ -30,6 +30,7 @@ class AssetStoreTests(unittest.TestCase):
         self.assertEqual(fetched["kind"], "image")
         self.assertEqual(fetched["metadata"]["size_bytes"], 11)
         self.assertEqual(len(fetched["metadata"]["sha256"]), 64)
+        self.assertIn(fetched["metadata"]["media_probe"]["status"], ("complete", "unavailable"))
         self.assertEqual(self.store.list_assets(self.project["id"])[0]["id"], asset["id"])
 
     def test_rejects_unknown_extension_and_mismatched_mime(self):
