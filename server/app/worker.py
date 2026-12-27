@@ -6,7 +6,6 @@ coordinator. It is not a substitute for PostgreSQL/Redis in a multi-host setup.
 from __future__ import annotations
 
 import threading
-import time
 import uuid
 from datetime import datetime, timedelta, timezone
 
@@ -157,6 +156,17 @@ class DurableWorker:
                 )
                 return
             self.handler(job_id, topic)
+        except Exception as exc:
+            try:
+                current = self.coordinator.get_job(job_id)
+                if current["status"] in ("running", "queued"):
+                    self.coordinator.update_job(
+                        job_id, status="failed", stage="failed",
+                        message="Worker stopped after an unhandled error", error=str(exc),
+                    )
+            except Exception:
+                # If the database itself is unavailable, lease expiry will recover the job.
+                pass
         finally:
             heartbeat_stop.set()
             heartbeat_thread.join(timeout=2)
