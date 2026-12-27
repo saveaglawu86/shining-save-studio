@@ -48,12 +48,16 @@ def run_topic_job(job_id,topic):
     try:
         coordinator.update_job(job_id,status="running",stage="research",progress=3,message="Starting production")
         def progress(stage,message):
+            if coordinator.get_job(job_id)["status"]=="cancelled":
+                raise RuntimeError("Cancelled by user")
             stages={"research":12,"script":28,"narration":42,"visuals":62,"assembly":88}
             coordinator.update_job(job_id,status="running",stage=stage,progress=stages.get(stage,50),message=message)
         result=ProductionPipeline(OUTPUT).run(topic,progress)
         coordinator.update_job(job_id,status="completed",stage="completed",progress=100,message="Video ready",data={"result":result})
     except Exception as exc:
-        try: coordinator.update_job(job_id,status="failed",stage="failed",message="Production failed",error=str(exc))
+        try:
+            if coordinator.get_job(job_id)["status"]!="cancelled":
+                coordinator.update_job(job_id,status="failed",stage="failed",message="Production failed",error=str(exc))
         except CoordinatorError: pass
 
 @app.get("/api/health")
