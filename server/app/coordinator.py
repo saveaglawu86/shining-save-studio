@@ -165,7 +165,7 @@ class ProductionCoordinator:
             if new in ("completed","failed","cancelled"):
                 c.execute("UPDATE projects SET status=?,updated_at=? WHERE id=?",
                   ("completed" if new=="completed" else ("failed" if new=="failed" else "draft"),stamp,r["project_id"]))
-            return self.get_job(job_id)
+        return self.get_job(job_id)
 
     def retry_job(self,job_id):
         with self._lock,self._db() as c:
