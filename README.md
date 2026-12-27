@@ -28,3 +28,14 @@ The blueprint is a deployment configuration, not a live deployment. Review hosti
 
 ## Checks
 GitHub Actions runs JavaScript syntax checks and browser-studio smoke tests. Python backend tests and container deployment still need to be run in a real CI/deployment environment.
+
+
+## AI-first production studio redesign
+
+The target architecture and implementation plan are documented separately. These are design specifications; they do not imply that the proposed services or workflows have already been implemented or deployed.
+
+- [Production studio architecture](docs/architecture/PRODUCTION_STUDIO_ARCHITECTURE.md)
+- [Implementation roadmap](docs/architecture/IMPLEMENTATION_ROADMAP.md)
+- [Production API and timeline contracts](docs/architecture/PRODUCTION_API_CONTRACTS.md)
+
+The redesign supports both faceless AI-led production and presenter/footage-led editing, with Content Pillars metadata, universal media intake, durable orchestration, provider adapters, editable timelines, quality checks and human approval before release.

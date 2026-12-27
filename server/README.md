@@ -2,6 +2,15 @@
 
 Optional cloud backend for the Shining Save Studio PWA. It supports a real cinematic-generation path through a separately hosted **ComfyUI** server, while retaining a graphic fallback so the production pipeline can still be tested without a GPU model host.
 
+## Capability reporting
+
+- `GET /api/health` is a compact liveness/configuration check.
+- `GET /api/capabilities` returns a machine-readable inventory of available, configured and not-yet-implemented production capabilities.
+
+The capability report deliberately distinguishes **configuration** from **live verification**. For example, a ComfyUI URL, workflow file and prompt-node configuration can be present while the remote GPU service is unreachable. The API reports that as configured, not as a verified working video generator. Storage durability is also not inferred merely because an output directory exists.
+
+The report identifies the SQLite leased worker as durable for a single host, but not safe for multiple replicas. Media intake, transcription, editable timeline, publishing and analytics are not implemented yet. This endpoint is intended to let the PWA and operators show the actual state instead of implying that planned features already work.
+
 ## Cinematic generation (open-source path)
 
 The backend can send scene prompts to ComfyUI, wait for each workflow, download the generated scene assets, add the documentary narration, and assemble the result into an MP4.
@@ -55,8 +64,29 @@ The provided `render.yaml` is a deployment blueprint, not a deployed service. Re
 ## API
 
 - `GET /api/health`
+- `GET /api/capabilities` — honest capability/configuration report.
 - `POST /api/produce` JSON: `{"topic":"..."}`
 - `GET /api/jobs/{job_id}`
 - `GET /api/download/{job_id}`
 
-Send `Authorization: Bearer YOUR_ENGINE_API_TOKEN` when a token is configured. Jobs are held in process memory and SQLite metadata; active jobs are marked interrupted on restart. For multiple replicas or durable queues, add shared job/database storage before scaling.
+Send `Authorization: Bearer YOUR_ENGINE_API_TOKEN` when a token is configured. Jobs and worker leases are persisted in SQLite. The worker recovers interrupted jobs after a lease expires. This remains a single-host design; do not run multiple replicas against separate local disks or treat SQLite as a distributed queue.
+
+## Production coordinator (Phase 1 foundation)
+
+The API now has a SQLite-backed project/job coordinator and leased worker for local and single-host deployments.
+
+- `POST /api/projects` creates a project with a production mode (`faceless`, `presenter`, `hybrid`, `footage_edit`) and Content Pillar (`love_the_tropics`, `protect_the_tropics`, `crossover`).
+- `GET /api/projects` and `GET /api/projects/{project_id}` list and inspect projects.
+- `POST /api/projects/{project_id}/assets` accepts one multipart `file` upload; `GET /api/projects/{project_id}/assets` lists project media; `GET /api/assets/{asset_id}/download` downloads a stored asset.\n- `POST /api/projects/{project_id}/jobs` creates a production job. The first executable workflow is `topic_to_documentary`; other workflow names are intentionally rejected until their workers exist.
+- `GET /api/jobs/{job_id}` returns status, stage, progress and append-only event history.
+- `POST /api/jobs/{job_id}/retry` retries a failed or needs-input job and increments its attempt.
+- `POST /api/jobs/{job_id}/cancel` cancels a job that has not reached a terminal state.
+- Optional `idempotency_key` prevents a repeated client submission from creating a second job for the same project.
+
+Uploaded media is stored beneath `ASSET_DIR` (default: `/data/assets`) using generated storage keys, with file size, SHA-256, MIME type and original filename recorded in the SQLite `assets` table. Image dimensions/format are extracted with Pillow when readable; audio/video technical metadata (duration, codecs, dimensions, frame rate and audio stream details) is extracted with `ffprobe` when installed. Probe failures do not block intake, and semantic scene/object/speech understanding is not yet implemented. The default upload limit is 250 MiB; override it with `MAX_UPLOAD_BYTES`. Supported extensions include common JPEG/PNG/WebP/GIF images, MP4/MOV/WebM/MKV video, MP3/WAV/M4A/AAC/OGG audio, PDF/TXT documents and SRT/VTT subtitles. Uploads are streamed in chunks and written atomically. Mount `/data` on persistent storage to retain both assets and metadata.\n\nThe coordinator persists projects, job state, attempts, events and worker leases in `COORDINATOR_DB_PATH` (default: `/data/studio.sqlite3`). SQLite WAL mode is enabled. Set this path on persistent storage if job history must survive host replacement. The worker polls queued jobs, atomically claims them, renews a lease during execution, and recovers jobs whose worker lease expires or disappears after a restart.
+
+**Important deployment boundary:** this is a durable single-host queue, not a distributed queue. SQLite and local output storage are not multi-replica safe. A production multi-host deployment still needs shared PostgreSQL, a distributed queue/worker system, object storage and deployment-level concurrency controls. Local output files also need persistent disk if generated videos must survive host replacement.
+
+The production pipeline now creates a structured shot plan from the generated script (opening, body and closing shots, framing, camera movement and estimated duration) and writes `director.json` plus an editable JSON `timeline.json` edit decision list alongside the render. This is deterministic script-to-shot planning; a visual timeline editor and semantic analysis of uploaded footage are not yet implemented.
+
+The legacy `POST /api/produce` endpoint remains available and now creates a project and coordinated job behind the scenes.
