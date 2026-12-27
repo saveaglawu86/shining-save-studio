@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 from .pipeline import ProductionPipeline
 from .assembly import VideoAssembler
 from .cinematic import ComfyUIProvider
+from .capabilities import capability_report
 
 OUTPUT=Path(os.getenv("OUTPUT_DIR","/data/output")); OUTPUT.mkdir(parents=True,exist_ok=True)
 DB_PATH=Path(os.getenv("JOBS_DB_PATH",str(OUTPUT.parent/"jobs.sqlite3"))); DB_PATH.parent.mkdir(parents=True,exist_ok=True)
@@ -41,7 +42,7 @@ def load_jobs():
         except (ValueError,KeyError,TypeError): continue
     return loaded
 
-app=FastAPI(title="Shining Save Studio Production API",version="1.2.0")
+app=FastAPI(title="Shining Save Studio Production API",version="1.3.0")
 origins=[x.strip() for x in os.getenv("ALLOWED_ORIGINS","").split(",") if x.strip()]
 app.add_middleware(CORSMiddleware,allow_origins=origins or ["http://localhost:8000"],allow_methods=["GET","POST"],allow_headers=["Authorization","Content-Type"])
 jobs=load_jobs(); lock=threading.Lock(); pool=ThreadPoolExecutor(max_workers=max(1,int(os.getenv("WORKERS","1"))))
@@ -70,6 +71,10 @@ def health():
             "cinematic_provider":"ComfyUI" if ComfyUIProvider().configured else "graphic-fallback",
             "llm_configured":bool(os.getenv("OPENAI_API_KEY")),
             "auth_required":bool(os.getenv("ENGINE_API_TOKEN"))}
+@app.get("/api/capabilities")
+def capabilities():
+    """Return explicit configured, available and not-yet-built production capabilities."""
+    return capability_report(OUTPUT)
 @app.post("/api/produce")
 def produce(req:ProduceRequest,authorization:str|None=Header(default=None)):
     authorize(authorization); job_id=uuid.uuid4().hex[:12]
