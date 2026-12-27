@@ -1,6 +1,5 @@
 """FastAPI API for Shining Save Studio's production coordinator."""
-import hmac, os, threading
-from concurrent.futures import ThreadPoolExecutor
+import hmac, os
 from pathlib import Path
 from fastapi import FastAPI, HTTPException, Header
 from fastapi.middleware.cors import CORSMiddleware
@@ -15,7 +14,6 @@ from .coordinator import ProductionCoordinator, CoordinatorError
 OUTPUT=Path(os.getenv("OUTPUT_DIR","/data/output")); OUTPUT.mkdir(parents=True,exist_ok=True)
 DB_PATH=Path(os.getenv("COORDINATOR_DB_PATH",str(OUTPUT.parent/"studio.sqlite3")))
 coordinator=ProductionCoordinator(DB_PATH)
-pool=ThreadPoolExecutor(max_workers=max(1,int(os.getenv("WORKERS","1"))))
 app=FastAPI(title="Shining Save Studio Production API",version="1.4.0")
 origins=[x.strip() for x in os.getenv("ALLOWED_ORIGINS","").split(",") if x.strip()]
 app.add_middleware(CORSMiddleware,allow_origins=origins or ["http://localhost:8000"],allow_methods=["GET","POST"],allow_headers=["Authorization","Content-Type"])
@@ -71,8 +69,8 @@ def health():
 @app.get("/api/capabilities")
 def capabilities():
     report=capability_report(OUTPUT)
-    report["job_queue"]={"status":"single_process_executor","durable_jobs":True,"durable_queue":False,
-                         "multi_replica_safe":False,"database":str(DB_PATH.name)}
+    report["job_queue"]={"status":"sqlite_leased_worker","durable_jobs":True,"durable_queue":True,
+                         "worker_leases":True,"restart_recovery":True,"multi_replica_safe":False,"database":str(DB_PATH.name)}
     report["project_coordinator"]={"status":"available","database":"SQLite","durable_metadata":True,
                                    "supports_projects":True,"supports_job_events":True,
                                    "supports_idempotency":True,"supports_retry":True}
@@ -100,7 +98,7 @@ def create_project_job(project_id:str,req:JobRequest,authorization:str|None=Head
     if len(topic)<2 or len(topic)>300: raise HTTPException(400,"inputs.topic must be 2–300 characters")
     try: job,created=coordinator.create_job(project_id,req.workflow,req.inputs,req.options,req.idempotency_key)
     except CoordinatorError as exc: api_error(exc)
-    if created: pool.submit(run_topic_job,job["id"],topic)
+    # The persistent worker polls SQLite and claims this job after commit.
     return {"job_id":job["id"],"project_id":project_id,"status":job["status"],"created":created,
             "status_url":f"/api/jobs/{job['id']}"}
 @app.get("/api/jobs/{job_id}")
@@ -119,7 +117,7 @@ def retry_job(job_id:str,authorization:str|None=Header(default=None)):
         job=coordinator.retry_job(job_id)
         topic=job["inputs"].get("topic","")
         if not topic: raise HTTPException(400,"This job has no retryable topic input")
-        pool.submit(run_topic_job,job_id,topic)
+        # The persistent worker claims the retried job from SQLite.
         return {"job_id":job_id,"status":"queued","attempt":job["attempt"]}
     except CoordinatorError as exc: api_error(exc)
 @app.post("/api/jobs/{job_id}/cancel")
@@ -135,7 +133,7 @@ def produce(req:ProduceRequest,authorization:str|None=Header(default=None)):
     try:
         project=coordinator.create_project(req.topic[:200],"faceless","crossover",{"topic":req.topic})
         job,created=coordinator.create_job(project["id"],"topic_to_documentary",{"topic":req.topic})
-        if created: pool.submit(run_topic_job,job["id"],req.topic)
+        # The persistent worker claims this job from SQLite.
         return {"job_id":job["id"],"project_id":project["id"],"status":"queued"}
     except CoordinatorError as exc: api_error(exc)
 
@@ -151,3 +149,23 @@ def download(job_id:str,authorization:str|None=Header(default=None)):
         if not path.is_file(): raise HTTPException(404,"Video output not found on configured storage")
         return FileResponse(path,media_type="video/mp4",filename=f"shining-save-{job_id}.mp4")
     except CoordinatorError as exc: api_error(exc)
+
+
+# Start the SQLite-backed leased worker only after the API module is ready.
+# The same persistent database stores jobs and worker leases, enabling restart recovery.
+from .worker import DurableWorker
+
+durable_worker = DurableWorker(
+    coordinator,
+    run_topic_job,
+    poll_seconds=int(os.getenv("WORKER_POLL_SECONDS", "2")),
+    lease_seconds=int(os.getenv("WORKER_LEASE_SECONDS", "180")),
+)
+
+@app.on_event("startup")
+def start_durable_worker():
+    durable_worker.start()
+
+@app.on_event("shutdown")
+def stop_durable_worker():
+    durable_worker.stop()
